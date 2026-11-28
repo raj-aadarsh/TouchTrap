@@ -6,15 +6,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
     private let trap = Trap()
+    private var signalSources: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Only ever start when the user opens it: never reopen after a restart or login.
+        NSApp.disableRelaunchOnLogin()
+        // If TouchTrap was force-quit or crashed while armed last time,
+        // put the motion sensor back the way it was before anything else.
+        MotionSensor.restoreOriginal()
+        // Being asked to quit from outside (Activity Monitor, `kill`, logout)
+        // also restores everything before exiting.
+        for sig in [SIGTERM, SIGINT, SIGHUP] {
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            source.setEventHandler { [weak self] in
+                MainActor.assumeIsolated { self?.trap.stop() }
+                exit(0)
+            }
+            source.resume()
+            signalSources.append(source)
+        }
+
         let host = NSHostingController(rootView: MenuView(trap: trap, onQuit: { NSApp.terminate(nil) }))
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
         popover.behavior = .transient
         popover.animates = true
 
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.target = self
         item.button?.action = #selector(togglePopover(_:))
         statusItem = item
@@ -28,21 +47,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The menu bar icon shows at a glance whether the trap is on.
     private func updateIcon(_ state: Trap.State) {
-        let name: String
-        var color: NSColor?
+        let image: NSImage
         switch state {
-        case .off: name = "hand.raised"
-        case .arming: name = "timer"; color = .systemOrange
-        case .armed: name = "hand.raised.fill"; color = .systemRed
-        case .ringing: name = "speaker.wave.3.fill"; color = .systemRed
+        case .off: image = MenuBarIcon.image(color: nil, waves: false)
+        case .arming: image = MenuBarIcon.image(color: .systemOrange, waves: false)
+        case .armed: image = MenuBarIcon.image(color: .systemRed, waves: false)
+        case .ringing: image = MenuBarIcon.image(color: .systemRed, waves: true)
         }
-        var image = NSImage(systemSymbolName: name, accessibilityDescription: "TouchTrap")
-        if let color {
-            image = image?.withSymbolConfiguration(.init(paletteColors: [color]))
-            image?.isTemplate = false
-        } else {
-            image?.isTemplate = true
-        }
+        statusItem?.length = image.size.width + 8
         statusItem?.button?.image = image
     }
 

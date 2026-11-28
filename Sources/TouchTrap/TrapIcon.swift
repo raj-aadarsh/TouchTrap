@@ -75,6 +75,70 @@ enum TrapIcon {
         let hg = CGGradient(colorsSpace: nil, colors: [rgb(0xFFFFFF), rgb(0xFFE2D6)] as CFArray, locations: [0, 1])!
         ctx.drawLinearGradient(hg, start: CGPoint(x: 0, y: 760), end: CGPoint(x: 0, y: 300), options: [])
         ctx.restoreGState()
+        drawFunFace(ctx)
+    }
+
+    /// A cheeky little face on the palm: a wink, a big grin and a tongue out.
+    private static func drawFunFace(_ ctx: CGContext) {
+        let ink = rgb(0x3A1220)
+        func stroke(_ path: CGPath, _ width: CGFloat, _ color: CGColor = rgb(0x3A1220)) {
+            ctx.addPath(path)
+            ctx.setStrokeColor(color)
+            ctx.setLineWidth(width)
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            ctx.strokePath()
+        }
+        // Rosy cheeks
+        for x: CGFloat in [448, 586] {
+            ctx.addPath(CGPath(ellipseIn: CGRect(x: x - 24, y: 380, width: 48, height: 26), transform: nil))
+            ctx.setFillColor(rgb(0xFF7A8A, 0.5))
+            ctx.fillPath()
+        }
+        // Winking left eye  ^
+        let wink = CGMutablePath()
+        wink.move(to: CGPoint(x: 462, y: 432))
+        wink.addQuadCurve(to: CGPoint(x: 502, y: 432), control: CGPoint(x: 482, y: 462))
+        stroke(wink, 14)
+        // Open right eye with a sparkle
+        ctx.addPath(CGPath(ellipseIn: CGRect(x: 535, y: 420, width: 34, height: 40), transform: nil))
+        ctx.setFillColor(ink)
+        ctx.fillPath()
+        ctx.addPath(CGPath(ellipseIn: CGRect(x: 543, y: 442, width: 11, height: 11), transform: nil))
+        ctx.setFillColor(rgb(0xFFFFFF))
+        ctx.fillPath()
+        // Playful raised eyebrow over the open eye
+        let brow = CGMutablePath()
+        brow.move(to: CGPoint(x: 532, y: 478))
+        brow.addQuadCurve(to: CGPoint(x: 574, y: 484), control: CGPoint(x: 552, y: 496))
+        stroke(brow, 11)
+        // Big open grin with the tongue sticking out
+        let grin = CGMutablePath()
+        grin.move(to: CGPoint(x: 466, y: 384))
+        grin.addQuadCurve(to: CGPoint(x: 570, y: 384), control: CGPoint(x: 518, y: 300))
+        grin.addQuadCurve(to: CGPoint(x: 466, y: 384), control: CGPoint(x: 518, y: 378))
+        grin.closeSubpath()
+        ctx.addPath(grin)
+        ctx.setFillColor(ink)
+        ctx.fillPath()
+        ctx.saveGState()
+        ctx.addPath(grin)
+        ctx.clip()
+        ctx.addPath(CGPath(ellipseIn: CGRect(x: 500, y: 318, width: 44, height: 40), transform: nil))
+        ctx.setFillColor(rgb(0xFF5C70))
+        ctx.fillPath()
+        ctx.restoreGState()
+        // Tongue poking out below the lip
+        let tongue = CGMutablePath()
+        tongue.move(to: CGPoint(x: 502, y: 344))
+        tongue.addQuadCurve(to: CGPoint(x: 540, y: 344), control: CGPoint(x: 521, y: 300))
+        ctx.addPath(tongue)
+        ctx.setFillColor(rgb(0xFF5C70))
+        ctx.fillPath()
+        let crease = CGMutablePath()
+        crease.move(to: CGPoint(x: 521, y: 340))
+        crease.addLine(to: CGPoint(x: 521, y: 326))
+        stroke(crease, 4, rgb(0xC23048))
     }
 
     static func writeIconSet(to dir: String) {

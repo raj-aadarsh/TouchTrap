@@ -1,42 +1,56 @@
 # TouchTrap
 
-A tiny macOS menu bar app that guards your Mac while you're away. Arm it, step back, and if anyone touches your MacBook — types, taps the trackpad, moves the mouse or unplugs the charger — it plays a sound. Every new touch restarts the sound from the beginning.
+A tiny macOS menu bar app that guards your MacBook while you're away. Arm it, step back, and if anyone touches it — a tap, knock or bump anywhere on the body, or the keyboard and trackpad — it plays a sound. Every new touch restarts the sound from the beginning.
 
 ## Using it
 
-1. Open **TouchTrap**. A ✋ hand appears in your menu bar.
+1. Open **TouchTrap**. A little smiling ✋ hand appears in your menu bar.
 2. Click it and press **Start**. You get a 5-second countdown to step away.
 3. The hand turns **red** — the trap is armed.
-4. Someone touches your Mac → the sound plays (the icon becomes a red speaker). Another touch after a short pause restarts it.
+4. Someone touches your Mac → the sound plays (sound waves appear next to the red hand). Another touch after a short pause restarts it.
 5. Press **Stop** to disarm, or **Quit** to close the app.
 
 | Menu bar icon | Meaning |
 |---|---|
-| ✋ outline | Off |
-| ⏱ orange | Arming (countdown) |
-| ✋ red | Armed — hands off! |
-| 🔊 red | Someone touched it |
+| Hand (menu bar colour) | Off |
+| Orange hand | Arming (countdown) |
+| Red hand | Armed — hands off! |
+| Red hand with sound waves | Someone touched it |
 
 ## Sounds
 
 - Pick any audio file with **Choose…** (MP3, WAV, M4A, AIFF…). The file picker opens straight in this project's [`Sounds/`](Sounds/) folder.
 - Drop your own sounds into `Sounds/` and rebuild — they're bundled into the app.
 - **▶** previews the selected sound. Your choice is remembered between launches.
-- The two included sounds (Siren, Alarm Beep) were generated in code for this project.
+- Included sounds: Siren and Alarm Beep (generated in code for this project), plus Faaah, Tada Phishhh, Wait a minute, What?Meme Thud, Yeah Boy and uwu_hannah.
 
 ## What counts as a touch
 
-- Any key, including modifier keys
-- Moving the mouse / sliding a finger on the trackpad, clicking, scrolling
-- Unplugging the charger
+- **The body of the MacBook** — a tap, knock, push or bump anywhere. Even a light touch counts. Apple Silicon MacBooks have a built-in motion sensor (accelerometer); TouchTrap reads it about 100 times a second, filters out gravity, and reacts to anything just above the sensor's own resting jitter.
+- **The keyboard, trackpad and mouse** — also on the lock screen (⌃⌘Q).
 
-Continuous typing or moving counts as a single touch; a new touch after a short pause restarts the sound. Modern MacBooks don't expose a motion sensor to apps, so simply lifting the laptop without touching anything can't be detected.
+Plugging in or unplugging the charger is not a trigger by itself — only the physical touch of doing it is felt, like any other touch.
+
+Continuous typing or moving counts as a single touch; a new touch after a short pause restarts the sound. TouchTrap briefly ignores the sensor right after the sound starts, so the speakers' own vibration can't set it off again.
+
+Tip: arm it, then lock the screen with **Control-Command-Q** and leave the lid open. Closing the lid or pressing the power button puts the Mac to sleep, and nothing can run while it sleeps.
 
 ## Private & light
 
-- Sandboxed, no special permissions. It only checks *how long ago* the last input happened — it never reads what you type or where you click.
-- It only does anything while armed (a tiny check ten times a second).
+- Reads only the motion sensor and *how long ago* the last input happened — never what you type or where you click.
+- No permission prompts. It isn't sandboxed, because macOS's sandbox blocks access to the motion sensor.
+- Keeps the Mac awake while armed, so it can stay on guard.
 - About 2 MB on disk.
+
+## Leaves your Mac exactly as it found it
+
+TouchTrap changes only one thing on your Mac: it switches on the motion sensor while armed. Before switching it on, it saves the sensor's original setting, and puts it back:
+
+- when you press **Stop**
+- when you **Quit** (or it's quit from Activity Monitor, `kill`, or by logging out)
+- on the next launch, if it was ever force-quit or crashed while armed
+
+Everything else ends with the app: the "stay awake" request, the sound, and the input timing it reads (read-only). Its only saved data is your sound choice. A restart also resets every sensor to factory state.
 
 ## Build & run
 

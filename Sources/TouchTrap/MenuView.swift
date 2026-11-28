@@ -14,7 +14,9 @@ struct MenuView: View {
             VStack(spacing: 14) {
                 mainButton
                 soundRow
-                Text("Typing, touching the trackpad, moving the mouse or unplugging the charger sets it off. Each new touch restarts the sound.")
+                Text(trap.hasMotionSensor
+                     ? "Once armed, the sound plays when anyone touches the MacBook — even the lightest touch on its body, or the keyboard or trackpad. Each new touch starts the sound again."
+                     : "Once armed, the sound plays when anyone uses the keyboard, trackpad or mouse. Each new touch starts the sound again.")
                     .font(.system(size: 11, design: .rounded))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

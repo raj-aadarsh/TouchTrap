@@ -1,10 +1,10 @@
 import AppKit
 import AVFoundation
-import IOKit.ps
 import UniformTypeIdentifiers
 
 /// The trap: arms after a short delay, then plays the chosen sound whenever
-/// someone touches the keyboard, trackpad or mouse, or unplugs the charger.
+/// someone touches the MacBook — a tap or bump on the body (felt by the built-in
+/// motion sensor), or the keyboard, trackpad or mouse.
 /// A fresh touch restarts the sound from the beginning.
 @MainActor
 final class Trap: ObservableObject {
@@ -13,6 +13,7 @@ final class Trap: ObservableObject {
     @Published private(set) var state: State = .off
     @Published private(set) var soundName = "Siren"
     @Published private(set) var previewing = false
+    @Published private(set) var hasMotionSensor = MotionSensor.isAvailable
 
     static let armDelay = 5
     var onStateChange: ((State) -> Void)?
@@ -22,10 +23,14 @@ final class Trap: ObservableObject {
     private var scopedURL: URL?
     private var pollTimer: Timer?
     private var countdownTimer: Timer?
-    private var inBurst = true
-    private var lastPowerSource: String?
-    private var powerCheck: TimeInterval = 0
+    /// Time of the last input already accounted for (a new touch must come after a quiet gap).
+    private var lastSeenInput: TimeInterval = 0
+    /// Keeps macOS from napping the app (and the Mac from idle-sleeping) while armed.
+    private var guardActivity: NSObjectProtocol?
     private let playerDelegate = PlayerDelegate()
+    private let motion = MotionSensor()
+    /// When the motion sensor last felt a jolt.
+    private var lastJolt: TimeInterval = 0
 
     /// Input types that count as "someone touched the Mac".
     private static let touchEvents: [CGEventType] = [
@@ -36,6 +41,12 @@ final class Trap: ObservableObject {
     init() {
         playerDelegate.onFinish = { [weak self] in
             MainActor.assumeIsolated { self?.soundFinished() }
+        }
+        UserDefaults.standard.removeObject(forKey: "sensitivity")   // old setting, no longer used
+        motion.onJolt = { [weak self] _ in
+            guard let self else { return }
+            self.lastJolt = ProcessInfo.processInfo.systemUptime
+            self.poll()
         }
         restoreSound()
     }
@@ -69,14 +80,24 @@ final class Trap: ObservableObject {
         countdownTimer?.invalidate()
         pollTimer?.invalidate()
         pollTimer = nil
+        if let a = guardActivity { ProcessInfo.processInfo.endActivity(a) }
+        guardActivity = nil
+        motion.stop()
         player?.stop()
         set(.off)
     }
 
     private func arm() {
         // Ignore whatever input is in progress right now; only a fresh touch counts.
-        inBurst = true
-        lastPowerSource = Self.powerSource()
+        lastSeenInput = ProcessInfo.processInfo.systemUptime
+        if guardActivity == nil {
+            guardActivity = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiated, .idleSystemSleepDisabled, .latencyCritical],
+                reason: "TouchTrap is guarding this Mac")
+        }
+        lastJolt = 0
+        motion.boost = 1
+        hasMotionSensor = motion.start()
         set(.armed)
         pollTimer?.invalidate()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -84,53 +105,43 @@ final class Trap: ObservableObject {
         }
     }
 
-    /// Checks how long ago the last input happened. A touch after a short quiet
-    /// gap is a new touch; continuous typing or moving counts as one.
+    /// Works out *when* the last hardware input happened. If it came after a
+    /// short quiet gap, it's a new touch; continuous typing or moving counts as one.
+    /// Uses the hardware-level input clock, so it also works on the lock screen.
     private func poll() {
         let idle = Self.touchEvents
-            .map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }
+            .map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }
             .min() ?? .infinity
-        if idle < 0.2 {
-            if !inBurst {
-                inBurst = true
-                trigger()
-            }
-        } else if idle > 0.4 {
-            inBurst = false
+        let typedOrMoved = idle.isFinite ? ProcessInfo.processInfo.systemUptime - idle : 0
+        let lastInput = max(typedOrMoved, lastJolt)
+        if lastInput > lastSeenInput + 0.35 {
+            trigger()
         }
-
-        // Charger pulled out?
-        powerCheck += 0.1
-        if powerCheck >= 1 {
-            powerCheck = 0
-            let source = Self.powerSource()
-            if lastPowerSource == kIOPSACPowerValue, source == kIOPSBatteryPowerValue { trigger() }
-            lastPowerSource = source
-        }
+        lastSeenInput = max(lastSeenInput, lastInput)
     }
 
     private func trigger() {
         guard state == .armed || state == .ringing else { return }
         guard let player = makePlayer() else { return }
         player.currentTime = 0
-        player.volume = 1
         player.play()
+        // Don't let our own speakers' vibration count as a new touch.
+        motion.ignoreUntil = ProcessInfo.processInfo.systemUptime + 0.5
+        motion.boost = 2.5
         set(.ringing)
     }
 
     private func soundFinished() {
         if previewing { previewing = false }
-        if state == .ringing { set(.armed) }
+        if state == .ringing {
+            motion.boost = 1
+            set(.armed)
+        }
     }
 
     private func set(_ s: State) {
         state = s
         onStateChange?(s)
-    }
-
-    private static func powerSource() -> String? {
-        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else { return nil }
-        return IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String?
     }
 
     // MARK: - Sound
@@ -139,9 +150,9 @@ final class Trap: ObservableObject {
     var soundsFolder: URL {
         if let path = Bundle.main.object(forInfoDictionaryKey: "TTSoundsFolder") as? String,
            FileManager.default.fileExists(atPath: path) {
-            return URL(fileURLWithPath: path)
+            return URL(fileURLWithPath: path, isDirectory: true)
         }
-        return Bundle.main.resourceURL!.appendingPathComponent("Sounds")
+        return Bundle.main.resourceURL!.appendingPathComponent("Sounds", isDirectory: true)
     }
 
     private var bundledDefault: URL? {
